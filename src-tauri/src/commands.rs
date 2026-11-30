@@ -139,6 +139,9 @@ pub async fn run_action(app: &AppHandle, action: &str) -> Result<(), AppError> {
             b.new_window()?;
             b.open_palette("", "")?;
         }
+        "new_incognito_window" => {
+            b.new_incognito_window()?;
+        }
         "close_tab" => b.close_tab(active(&b)?)?,
         "reopen_tab" => b.reopen_closed()?,
         "duplicate_tab" => {
@@ -564,6 +567,8 @@ pub async fn ui_menu(app: AppHandle, webview: Webview, x: f64, y: f64, tabs: Opt
     let sep1 = PredefinedMenuItem::separator(&app).map_err(err)?;
     let bookmarks_item = MenuItem::with_id(&app, "ctx:open_bookmarks", "북마크 관리자", true, None::<&str>).map_err(err)?;
     let settings_item = MenuItem::with_id(&app, "ctx:open_settings", "설정", true, None::<&str>).map_err(err)?;
+    let incognito_item = MenuItem::with_id(&app, "ctx:new_incognito_window", "새 시크릿 창", true, Some("CmdOrCtrl+Shift+N")).map_err(err)?;
+    let sep_incognito = PredefinedMenuItem::separator(&app).map_err(err)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = Vec::new();
     if tab.is_some() {
         items.push(&dup_item);
@@ -574,7 +579,7 @@ pub async fn ui_menu(app: AppHandle, webview: Webview, x: f64, y: f64, tabs: Opt
     if tab.is_some() || in_split || can_split {
         items.push(&sep0);
     }
-    items.extend([&bar_item as &dyn tauri::menu::IsMenuItem<tauri::Wry>, &side_item, &sep1, &warm_menu, &sep_warm, &bookmarks_item, &settings_item]);
+    items.extend([&bar_item as &dyn tauri::menu::IsMenuItem<tauri::Wry>, &side_item, &sep1, &warm_menu, &sep_warm, &incognito_item, &sep_incognito, &bookmarks_item, &settings_item]);
     let menu = Menu::with_items(&app, &items)
     .map_err(err)?;
     let window = webview.window();

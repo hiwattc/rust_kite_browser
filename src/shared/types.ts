@@ -49,6 +49,8 @@ export interface BrowserState {
   side: boolean;
   /** Tabs shown side by side (split view), empty when none. */
   split: number[];
+  /** An incognito window (시크릿 창). */
+  incognito: boolean;
 }
 
 export interface BarItem {

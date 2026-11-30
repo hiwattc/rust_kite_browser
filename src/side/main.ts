@@ -31,7 +31,7 @@ let mode: Mode = (() => {
     return "tabs";
   }
 })();
-let state: BrowserState = { tabs: [], active: null, agentTab: null, mcp: { running: false, port: 0, url: "" }, side: true, split: [] };
+let state: BrowserState = { tabs: [], active: null, agentTab: null, mcp: { running: false, port: 0, url: "" }, side: true, split: [], incognito: false };
 let bookmarks: Bookmark[] = [];
 let folderOrder: string[] = [];
 let bookmarksLoaded = false;
@@ -325,6 +325,7 @@ grip.ondblclick = () => invoke("side_resize", { width: 260, save: true });
 async function main() {
   await wv.listen<BrowserState>("browser-state", (e) => {
     state = e.payload;
+    document.documentElement.toggleAttribute("data-incognito", state.incognito);
     if (mode === "tabs") render();
     else document.getElementById("n-tabs")!.textContent = String(state.tabs.length);
   });

@@ -1,6 +1,6 @@
 [package]
 name = "kite"
-version = "0.2.3"
+version = "0.2.4"
 description = "Kite: a small Rust browser with a spotlight palette and an MCP automation server"
 edition = "2024"
 
@@ -54,7 +54,7 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSError", "NSString", "NSValue", "NSGeometry", "NSDictionary", "NSURL", "NSSet", "NSArray", "NSEnumerator"] }
 objc2-app-kit = { version = "0.3", features = ["NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphics", "NSView", "NSEvent", "NSResponder"] }
-objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "WKWebViewConfiguration", "WKWebExtension", "WKWebExtensionContext", "WKWebExtensionController", "WKWebExtensionControllerConfiguration", "WKWebExtensionMatchPattern", "WKWebExtensionPermission", "block2", "objc2-app-kit", "objc2-security"] }
+objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebExtension", "WKWebExtensionContext", "WKWebExtensionController", "WKWebExtensionControllerConfiguration", "WKWebExtensionMatchPattern", "WKWebExtensionPermission", "block2", "objc2-app-kit", "objc2-security"] }
 # Page certificate (site info): WKWebView.serverTrust → chain.
 objc2-security = { version = "0.3", features = ["SecTrust", "SecCertificate", "SecBase"] }
 objc2-core-foundation = { version = "0.3", features = ["CFArray", "CFData"] }

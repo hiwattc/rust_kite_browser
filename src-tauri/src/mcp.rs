@@ -222,7 +222,8 @@ pub fn tools() -> Vec<Tool> {
                 "action": { "type": "string", "enum": ["list", "new", "select", "close", "split", "unsplit"] },
                 "tab_ids": { "type": "array", "items": { "type": "integer" }, "description": "split에서 나란히 보여 줄 탭들" },
                 "layout": { "type": "string", "enum": ["grid", "columns", "stack"], "description": "split 배치" },
-                "tab_id": tab, "url": { "type": "string", "description": "new에서 열 주소" }
+                "tab_id": tab, "url": { "type": "string", "description": "new에서 열 주소" },
+                "incognito": { "type": "boolean", "description": "new에서 true면 시크릿 창(기록·세션에 남지 않음, 쿠키는 창을 모두 닫으면 사라짐)에 엶" }
             }), &["action"]),
         ),
         Tool::new(
@@ -529,7 +530,7 @@ async fn run(b: &Browser, tool: &str, a: &Value) -> Result<Vec<ContentBlock>, St
                         crate::palette::resolve(u, &engine)
                     });
                     let has_url = url.is_some();
-                    let id = b.new_tab(url, true).map_err(|e| e.user_message)?;
+                    let id = if a.get("incognito").and_then(|v| v.as_bool()) == Some(true) { b.new_incognito_tab(url) } else { b.new_tab(url, true) }.map_err(|e| e.user_message)?;
                     b.set_agent_tab(Some(id));
                     activity(b, id, tool);
                     if has_url {

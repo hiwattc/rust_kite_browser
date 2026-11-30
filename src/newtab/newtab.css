@@ -7,3 +7,9 @@ main { display: flex; flex-direction: column; align-items: center; gap: 26px; ma
 .tips { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; color: var(--text-faint); font-size: 12px; text-align: center; }
 .tips b { color: var(--text-dim); font-weight: 600; }
 kbd { font-family: var(--font); font-size: 11px; color: var(--text-dim); background: var(--bg-hover); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; line-height: 17px; margin: 0 1px; }
+.incognito { width: 100%; padding: 16px 20px; border-radius: 12px; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-dim); font-size: 13px; line-height: 1.6; }
+.incognito h2 { margin: 0 0 6px; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.incognito h2::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: #6b5bd2; box-shadow: inset 0 -6px 0 #3d3480; }
+.incognito p { margin: 4px 0; }
+.incognito .dim { color: var(--text-faint); font-size: 12px; }
+:root[data-incognito] .logo span { background: linear-gradient(135deg, #8a7cf0, #5b4fc4); -webkit-background-clip: text; background-clip: text; }

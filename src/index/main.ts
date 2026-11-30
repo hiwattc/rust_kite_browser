@@ -19,7 +19,8 @@ initTheme();
 {
   const accent = () => {
     const c = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    if (c) invoke("pane_color", { color: c }).catch(() => {});
+    // An incognito window's dark chrome does not recolor every window's panes.
+    if (c && !document.documentElement.hasAttribute("data-incognito")) invoke("pane_color", { color: c }).catch(() => {});
   };
   new MutationObserver(accent).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", accent);
@@ -36,6 +37,10 @@ document.body.innerHTML = `
     <div class="tabs" id="tabs"></div>
     <button class="strip-btn" id="new-tab" title="새 탭">${icons.plus}</button>
     <div class="strip-fill" data-tauri-drag-region></div>
+    <div class="incog-badge" id="incog" title="시크릿 창: 방문 기록·세션에 남지 않고, 창을 모두 닫으면 쿠키와 사이트 데이터가 지워집니다." hidden>
+      <svg class="icon" viewBox="0 0 24 24"><path d="M3 11h18M6 11l1.6-5.2a1 1 0 0 1 1.3-.6L12 6.3l3.1-1.1a1 1 0 0 1 1.3.6L18 11"/><circle cx="8" cy="16" r="2.6"/><circle cx="16" cy="16" r="2.6"/><path d="M10.6 16h2.8"/></svg>
+      <span>시크릿</span>
+    </div>
     <div class="winctl" id="winctl">
       <button class="wc" id="wc-min" title="최소화"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
       <button class="wc" id="wc-max" title="최대화"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></button>
@@ -69,7 +74,7 @@ document.body.innerHTML = `
   <div class="bbar" id="bbar" hidden></div>
 `;
 
-let state: BrowserState = { tabs: [], active: null, agentTab: null, mcp: { running: false, port: 0, url: "" }, side: false, split: [] };
+let state: BrowserState = { tabs: [], active: null, agentTab: null, mcp: { running: false, port: 0, url: "" }, side: false, split: [], incognito: false };
 /** Tabs picked with Ctrl/⌘+click or Shift+click (for split view); empty = just the active tab. */
 const picked = new Set<number>();
 let keymap: Record<string, string> = {};
@@ -151,6 +156,8 @@ function render() {
   // Only when the strip's order or members changed: moving nodes is not free either.
   const now = tabsEl.children;
   if (now.length !== els.length || els.some((el, i) => now[i] !== el)) tabsEl.replaceChildren(...els);
+  document.documentElement.toggleAttribute("data-incognito", state.incognito);
+  $("#incog").hidden = !state.incognito;
   const t = activeTab();
   if (!editing) address.value = shownUrl(t);
   const secure = t?.url.startsWith("https://") && !t.error && !t.badCert;

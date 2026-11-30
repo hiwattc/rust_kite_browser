@@ -57,6 +57,7 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "toggle_bookmark_bar", title: "북마크 바 표시/숨기기", keywords: "bookmark bar toolbar 즐겨찾기 바" },
     Command { id: "new_tab", title: "새 탭", keywords: "new tab" },
     Command { id: "new_window", title: "새 창", keywords: "new window" },
+    Command { id: "new_incognito_window", title: "새 시크릿 창", keywords: "new incognito private window secret" },
     Command { id: "close_tab", title: "탭 닫기", keywords: "close tab" },
     Command { id: "reopen_tab", title: "닫은 탭 다시 열기", keywords: "reopen closed tab undo" },
     Command { id: "duplicate_tab", title: "탭 복제", keywords: "duplicate tab" },

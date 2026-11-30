@@ -157,3 +157,13 @@ svg { display: block; }
 :root[data-warm="1"]::after { opacity: .12; }
 :root[data-warm="2"]::after { opacity: .22; }
 :root[data-warm="3"]::after { opacity: .34; }
+
+/* Incognito window (시크릿 창): its chrome is always dark, whatever the theme (last: wins). */
+:root[data-incognito] {
+  color-scheme: dark;
+  --bg-strip: #1b1a22; --bg-toolbar: #2a2833; --bg-tab-active: #2a2833; --bg-tab-hover: rgba(255, 255, 255, 0.06);
+  --bg-input: #1e1d25; --bg-input-focus: #17161d; --bg-hover: rgba(255, 255, 255, 0.07); --bg-press: rgba(255, 255, 255, 0.12);
+  --bg-panel: #2d2b37; --bg-selected: #3f3762; --border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #e9e7f2; --text-dim: #aba7bd; --text-faint: #777389;
+  --accent: #a596ff; --accent-soft: rgba(165, 150, 255, 0.18); --mark: rgba(165, 150, 255, 0.3); --shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}

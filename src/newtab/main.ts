@@ -25,6 +25,19 @@ document.body.innerHTML = `
   </main>
 `;
 
+// Incognito window (Kite opens this page with `?incognito`).
+if (new URLSearchParams(location.search).has("incognito")) {
+  document.title = "새 시크릿 탭";
+  document.documentElement.dataset.incognito = "";
+  const note = document.createElement("section");
+  note.className = "incognito";
+  note.innerHTML = `
+    <h2>시크릿 모드입니다</h2>
+    <p>이 창에서 연 페이지는 <b>방문 기록·세션·닫은 탭·사이트 아이콘</b>에 남지 않고, 쿠키와 사이트 데이터는 시크릿 창을 모두 닫으면 지워집니다.</p>
+    <p class="dim">다운로드한 파일과 추가한 북마크는 남습니다. 회사·학교·인터넷 서비스 제공업체와 방문한 웹사이트에는 활동이 보일 수 있습니다.</p>`;
+  document.querySelector("main")!.appendChild(note);
+}
+
 document.getElementById("open")!.addEventListener("click", () => {
   invoke("content_event", { kind: "shortcut", action: "palette" }).catch(() => {});
 });

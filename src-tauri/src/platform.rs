@@ -278,6 +278,67 @@ pub struct TabConfig(#[cfg(target_os = "macos")] pub objc2::rc::Retained<objc2_w
 #[cfg(target_os = "macos")]
 unsafe impl Send for TabConfig {}
 
+/// Incognito tabs (macOS): a configuration on one in-memory data store shared by every incognito
+/// tab (cookies, storage and cache never reach disk; Chrome's incognito session). No extension
+/// controller (Chrome leaves extensions off in incognito). The store is dropped with the last
+/// incognito window (`forget_incognito`), so the next incognito window starts empty.
+/// Windows: None — the builder's `incognito(true)` (WebView2 InPrivate, cleared when its last
+/// InPrivate webview closes).
+pub fn incognito_tab_config(app: &tauri::AppHandle) -> Option<TabConfig> {
+    #[cfg(target_os = "macos")]
+    {
+        let make = |mtm| TabConfig(incognito_mac::config(mtm));
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            return Some(make(mtm));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(make(objc2::MainThreadMarker::new().expect("main thread")));
+        })
+        .ok()?;
+        rx.recv_timeout(std::time::Duration::from_secs(5)).ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// The last incognito window closed: drop the in-memory store (its data goes with it).
+pub fn forget_incognito(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.run_on_main_thread(incognito_mac::forget);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+#[cfg(target_os = "macos")]
+mod incognito_mac {
+    use std::cell::RefCell;
+
+    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2_web_kit::{WKWebViewConfiguration, WKWebsiteDataStore};
+
+    thread_local! {
+        static STORE: RefCell<Option<Retained<WKWebsiteDataStore>>> = const { RefCell::new(None) };
+    }
+
+    pub fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
+        let store = STORE.with(|s| s.borrow_mut().get_or_insert_with(|| unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) }).clone());
+        let cfg = unsafe { WKWebViewConfiguration::new(mtm) };
+        unsafe { cfg.setWebsiteDataStore(&store) };
+        cfg
+    }
+
+    pub fn forget() {
+        STORE.with(|s| s.borrow_mut().take());
+    }
+}
+
 /// URL of a page inside an extension (popup, options), if the engine has it loaded.
 pub fn ext_page_url(id: &str, path: &str) -> Option<String> {
     let path = path.trim_start_matches('/');

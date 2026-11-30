@@ -127,6 +127,8 @@ pub struct BrowserState {
     pub side: bool,
     /// Tabs shown side by side (split view, strip order), empty when none.
     pub split: Vec<u64>,
+    /// An incognito window (시크릿 창).
+    pub incognito: bool,
 }
 
 #[derive(Clone)]
@@ -152,6 +154,9 @@ struct Win {
     split_rows: Vec<f64>,
     split_cols: Vec<Vec<f64>>,
     split_layout: SplitLayout,
+    /// Incognito (시크릿 창): its tabs use an in-memory data store and leave no history,
+    /// session, closed-tab or site icon behind.
+    incognito: bool,
 }
 
 #[derive(Default)]
@@ -514,6 +519,7 @@ impl Browser {
             mcp: self.0.app.try_state::<crate::mcp::McpHub>().map(|h| h.status()).unwrap_or_default(),
             side: self.0.side.lock().unwrap().0,
             split: s.wins.get(&n).map(|w| w.split.clone()).unwrap_or_default(),
+            incognito: s.wins.get(&n).is_some_and(|w| w.incognito),
         }
     }
 
@@ -997,10 +1003,15 @@ impl Browser {
 
     /// Opens a browser window (no tabs yet). `pos`/`size` logical; None = OS default / 1280×840.
     pub fn create_window(&self, pos: Option<(f64, f64)>, size: Option<(f64, f64)>) -> Result<u32, AppError> {
+        self.create_window_as(pos, size, false)
+    }
+
+    /// `create_window`, as an incognito window when `incognito`.
+    fn create_window_as(&self, pos: Option<(f64, f64)>, size: Option<(f64, f64)>, incognito: bool) -> Result<u32, AppError> {
         let err = |e: tauri::Error| AppError::new("창을 열지 못했습니다.", e);
         let n = self.0.next_win.fetch_add(1, Ordering::SeqCst);
         let (w, h) = size.unwrap_or((1280.0, 840.0));
-        let mut wb = tauri::window::WindowBuilder::new(&self.0.app, win_label(n)).title("Kite").inner_size(w, h).min_inner_size(560.0, 400.0);
+        let mut wb = tauri::window::WindowBuilder::new(&self.0.app, win_label(n)).title(if incognito { "Kite (시크릿)" } else { "Kite" }).inner_size(w, h).min_inner_size(560.0, 400.0);
         if let Some((x, y)) = pos {
             wb = wb.position(x, y);
         }
@@ -1019,7 +1030,7 @@ impl Browser {
         };
         let window = wb.build().map_err(err)?;
         step("window");
-        self.0.state.lock().unwrap().wins.insert(n, Win { active: None, chrome_height: DEFAULT_CHROME_HEIGHT, bounds: None, split: Vec::new(), split_rows: Vec::new(), split_cols: Vec::new(), split_layout: SplitLayout::Grid });
+        self.0.state.lock().unwrap().wins.insert(n, Win { active: None, chrome_height: DEFAULT_CHROME_HEIGHT, bounds: None, split: Vec::new(), split_rows: Vec::new(), split_cols: Vec::new(), split_layout: SplitLayout::Grid, incognito });
         self.note_bounds(n, &window);
         window
             .add_child(
@@ -1128,6 +1139,32 @@ impl Browser {
 
     /// A new window a bit below/right of the focused one (⌘N).
     pub fn new_window(&self) -> Result<u32, AppError> {
+        self.new_window_as(false)
+    }
+
+    /// A new incognito window (⌘/Ctrl+Shift+N), like Chrome's.
+    pub fn new_incognito_window(&self) -> Result<u32, AppError> {
+        self.new_window_as(true)
+    }
+
+    /// A tab in an incognito window (the last one opened, or a new one): MCP `incognito`.
+    pub fn new_incognito_tab(&self, url: Option<String>) -> Result<u64, AppError> {
+        let win = self.0.state.lock().unwrap().wins.iter().rev().find(|(_, w)| w.incognito).map(|(n, _)| *n);
+        match win {
+            Some(n) => self.new_tab_in(n, url, true),
+            None => {
+                let n = self.new_incognito_window()?;
+                let blank = self.win_tabs(n).first().copied();
+                let id = self.new_tab_in(n, url, true)?;
+                if let Some(t) = blank {
+                    self.close_tab(t)?;
+                }
+                Ok(id)
+            }
+        }
+    }
+
+    fn new_window_as(&self, incognito: bool) -> Result<u32, AppError> {
         let (pos, size) = match self.current_window() {
             Some(w) => {
                 let scale = w.scale_factor().unwrap_or(1.0);
@@ -1137,7 +1174,7 @@ impl Browser {
             }
             None => (None, None),
         };
-        let n = self.create_window(pos, size)?;
+        let n = self.create_window_as(pos, size, incognito)?;
         self.new_tab_in(n, None, true)?;
         Ok(n)
     }
@@ -1162,21 +1199,46 @@ impl Browser {
                 s.focused = *s.wins.keys().next().unwrap_or(&1);
             }
         }
+        self.incognito_check();
         self.save_session();
         self.emit();
     }
 
-    fn window_gone(&self, n: u32) {
-        let mut s = self.0.state.lock().unwrap();
-        if s.wins.len() > 1 && s.wins.remove(&n).is_some() {
-            s.tabs.retain(|t| t.win != n);
+    /// No incognito window left: drop the in-memory store so the next one starts empty.
+    fn incognito_check(&self) {
+        let any = self.0.state.lock().unwrap().wins.values().any(|w| w.incognito);
+        if !any {
+            crate::platform::forget_incognito(&self.0.app);
         }
+    }
+
+    /// Window `n` is an incognito window.
+    pub fn is_incognito(&self, n: u32) -> bool {
+        self.0.state.lock().unwrap().wins.get(&n).is_some_and(|w| w.incognito)
+    }
+
+    /// Tab `id` lives in an incognito window.
+    fn tab_incognito(&self, id: u64) -> bool {
+        let s = self.0.state.lock().unwrap();
+        s.tabs.iter().find(|t| t.id == id).and_then(|t| s.wins.get(&t.win)).is_some_and(|w| w.incognito)
+    }
+
+    fn window_gone(&self, n: u32) {
+        {
+            let mut s = self.0.state.lock().unwrap();
+            if s.wins.len() > 1 && s.wins.remove(&n).is_some() {
+                s.tabs.retain(|t| t.win != n);
+            }
+        }
+        self.incognito_check();
     }
 
     /// The browser window whose tab strip is under screen point (`x`, `y`) (logical), other
     /// than `except`.
+    /// Only windows of the same kind (incognito or not) as `except`: tabs never cross over.
     fn strip_at(&self, x: f64, y: f64, except: u32) -> Option<u32> {
-        self.wins().into_iter().filter(|n| *n != except).find(|n| {
+        let incognito = self.is_incognito(except);
+        self.wins().into_iter().filter(|n| *n != except && self.is_incognito(*n) == incognito).find(|n| {
             let Some(w) = self.window(*n) else { return false };
             let scale = w.scale_factor().unwrap_or(1.0);
             let (Ok(p), Ok(sz)) = (w.inner_position(), w.inner_size()) else { return false };
@@ -1198,7 +1260,7 @@ impl Browser {
             from
         } else {
             let size = self.content_size(from);
-            let n = self.create_window(Some((x - ox, y - oy)), size)?;
+            let n = self.create_window_as(Some((x - ox, y - oy)), size, self.is_incognito(from))?;
             self.move_to_window(id, n)?;
             n
         };
@@ -1253,6 +1315,10 @@ impl Browser {
     /// Moves a tab (and its webview, page state intact) to window `to`, at the end of its strip.
     fn move_to_window(&self, id: u64, to: u32) -> Result<(), AppError> {
         let window = self.window(to).ok_or_else(|| AppError::new("창이 없습니다.", to))?;
+        // Its webview's data store belongs to its kind of window.
+        if self.tab_incognito(id) != self.is_incognito(to) {
+            return Err(AppError::new("시크릿 창과 일반 창 사이에는 탭을 옮길 수 없습니다.", to));
+        }
         if let Some(wv) = self.webview(id) {
             wv.reparent(&window).map_err(|e| AppError::new("탭을 옮기지 못했습니다.", e))?;
         }
@@ -1375,13 +1441,16 @@ impl Browser {
         let window = self.window(tab.win).ok_or_else(|| AppError::new("창이 없습니다.", format!("window {}", tab.win)))?;
         let target = if let Some(p) = kite_page(&tab.url) {
             self.0.state.lock().unwrap().internal_pass.insert(id, p);
-            WebviewUrl::App(format!("{p}.html").into())
+            // `?incognito`: the new-tab page says what an incognito window does (and does not).
+            let q = if p == "newtab" && self.is_incognito(tab.win) { "?incognito" } else { "" };
+            WebviewUrl::App(format!("{p}.html{q}").into())
         } else {
             WebviewUrl::External(url::Url::parse(&tab.url).map_err(|e| AppError::new("주소가 올바르지 않습니다.", e))?)
         };
         // macOS: the tab's WKWebViewConfiguration carries the extension controller.
-        let ext_config = crate::platform::ext_tab_config(&self.0.app, &tab.url);
-        let builder = self.content_builder(id, target);
+        let incognito = self.is_incognito(tab.win);
+        let ext_config = if incognito { crate::platform::incognito_tab_config(&self.0.app) } else { crate::platform::ext_tab_config(&self.0.app, &tab.url) };
+        let builder = self.content_builder(id, target).incognito(incognito);
         #[cfg(target_os = "macos")]
         let builder = match ext_config {
             Some(c) => builder.with_webview_configuration(c.0),
@@ -1470,7 +1539,7 @@ impl Browser {
             .on_document_title_changed(move |wv, title| {
                 let Some(id) = tab_id_of(wv.label()) else { return };
                 let url = b2.tab(id).map(|t| t.url).unwrap_or_default();
-                if url.starts_with("http") {
+                if url.starts_with("http") && !b2.tab_incognito(id) {
                     b2.0.store.set_title(&url, &title);
                 }
                 b2.update(id, |t| t.title = title);
@@ -1524,7 +1593,7 @@ impl Browser {
     fn new_window_request(&self, opener: u64, u: url::Url, features: tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
         let popup = features.size().is_some() || features.position().is_some() || u.as_str() == "about:blank";
         if popup {
-            match self.open_popup(&u, features) {
+            match self.open_popup(&u, features, self.tab_incognito(opener)) {
                 Ok(window) => return NewWindowResponse::Create { window },
                 Err(e) => tracing::warn!(error = %e.detail, "popup window failed, opening a tab"),
             }
@@ -1535,8 +1604,12 @@ impl Browser {
         let b = self.clone();
         let url = u.to_string();
         tauri::async_runtime::spawn(async move {
-            let from_app_page = b.tab(opener).is_some_and(|t| t.url.starts_with("kite://"));
-            let r = if from_app_page { b.new_tab(Some(url), true) } else { b.new_tab_next(Some(url)) };
+            // In the opener's window (an incognito tab's links stay incognito).
+            let r = match b.tab(opener) {
+                Some(t) if t.url.starts_with("kite://") => b.new_tab_in(t.win, Some(url), true),
+                Some(t) => b.add_tab(t.win, Some(url), true, Some(opener)),
+                None => b.new_tab_next(Some(url)),
+            };
             if let Err(e) = r {
                 tracing::warn!(error = %e.detail, "new window as tab failed");
             }
@@ -1544,7 +1617,7 @@ impl Browser {
         NewWindowResponse::Deny
     }
 
-    fn open_popup(&self, u: &url::Url, features: tauri::webview::NewWindowFeatures) -> Result<tauri::WebviewWindow, AppError> {
+    fn open_popup(&self, u: &url::Url, features: tauri::webview::NewWindowFeatures, incognito: bool) -> Result<tauri::WebviewWindow, AppError> {
         static NEXT_POPUP: AtomicU32 = AtomicU32::new(1);
         let label = format!("popup-{}", NEXT_POPUP.fetch_add(1, Ordering::SeqCst));
         tracing::info!(%label, url = %u, size = ?features.size(), "page opens a popup window");
@@ -1558,6 +1631,9 @@ impl Browser {
             .inner_size(500.0, 640.0)
             .min_inner_size(200.0, 150.0)
             .window_features(features)
+            // Windows: in the opener's (InPrivate) profile. macOS: the opener's configuration
+            // (and data store) comes with the features.
+            .incognito(incognito)
             .browser_extensions_enabled(true)
             .devtools(true)
             .zoom_hotkeys_enabled(false)
@@ -1675,7 +1751,7 @@ impl Browser {
         }
         crate::session_cookies::touch();
         let shown = display_url(&url);
-        if shown != NEWTAB && url.scheme().starts_with("http") {
+        if shown != NEWTAB && url.scheme().starts_with("http") && !self.tab_incognito(id) {
             let _ = self.0.store.visit(&shown, &tab.title);
         }
         let bookmarked = self.0.store.is_bookmarked(&shown);
@@ -1818,7 +1894,7 @@ impl Browser {
     fn keep_favicon(&self, id: u64, icon: String) {
         const WEEK_MS: i64 = 7 * 24 * 3600 * 1000;
         let Some(page) = self.tab(id).and_then(|t| url::Url::parse(&t.url).ok()) else { return };
-        if !page.scheme().starts_with("http") {
+        if !page.scheme().starts_with("http") || self.tab_incognito(id) {
             return;
         }
         let origin = page.origin().ascii_serialization();
@@ -2035,7 +2111,7 @@ impl Browser {
             let Some(pos) = s.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
             let t = s.tabs.remove(pos);
             let win = t.win;
-            if t.url != NEWTAB {
+            if t.url != NEWTAB && !s.wins.get(&win).is_some_and(|w| w.incognito) {
                 s.closed.push(t.url);
                 if s.closed.len() > 30 {
                     s.closed.remove(0);
@@ -2190,7 +2266,8 @@ impl Browser {
             return Ok(());
         };
         let base = self.app_base().ok_or_else(|| AppError::new("페이지를 열지 못했습니다.", "no app base url"))?;
-        let u = base.join(&format!("{page}.html")).map_err(|e| AppError::new("페이지를 열지 못했습니다.", e))?;
+        let q = if page == "newtab" && self.tab_incognito(id) { "?incognito" } else { "" };
+        let u = base.join(&format!("{page}.html{q}")).map_err(|e| AppError::new("페이지를 열지 못했습니다.", e))?;
         self.0.state.lock().unwrap().internal_pass.insert(id, page);
         self.begin_load(id);
         wv.navigate(u).map_err(|e| AppError::new("페이지를 열지 못했습니다.", e))
@@ -2287,7 +2364,7 @@ impl Browser {
             let shown = display_url(&u);
             let bookmarked = self.0.store.is_bookmarked(&shown);
             if self.tab(id).is_some_and(|t| t.url != shown) {
-                if u.scheme().starts_with("http") {
+                if u.scheme().starts_with("http") && !self.tab_incognito(id) {
                     let title = self.tab(id).map(|t| t.title).unwrap_or_default();
                     let _ = self.0.store.visit(&shown, &title);
                 }
@@ -2494,16 +2571,18 @@ impl Browser {
     pub fn save_session(&self) {
         let v = {
             let s = self.0.state.lock().unwrap();
+            // Incognito windows are never saved.
             let windows: Vec<serde_json::Value> = s
                 .wins
                 .iter()
+                .filter(|(_, w)| !w.incognito)
                 .map(|(n, w)| {
                     let tabs: Vec<&Tab> = s.tabs.iter().filter(|t| t.win == *n).collect();
                     let active = w.active.and_then(|a| tabs.iter().position(|t| t.id == a)).unwrap_or(0);
                     serde_json::json!({ "tabs": tabs.iter().map(|t| t.url.clone()).collect::<Vec<_>>(), "active": active, "bounds": w.bounds })
                 })
                 .collect();
-            let focused = s.wins.keys().position(|n| *n == s.focused).unwrap_or(0);
+            let focused = s.wins.iter().filter(|(_, w)| !w.incognito).position(|(n, _)| *n == s.focused).unwrap_or(0);
             serde_json::json!({ "windows": windows, "focused": focused })
         };
         let _ = self.0.store.set("session", &v.to_string());

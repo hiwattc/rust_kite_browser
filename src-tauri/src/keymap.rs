@@ -49,6 +49,7 @@ pub fn bindings() -> Vec<Binding> {
         ("Ctrl+Shift+KeyP".to_string(), "palette"),
         (format!("{m}+KeyT"), "new_tab"),
         (format!("{m}+KeyN"), "new_window"),
+        (format!("{m}+Shift+KeyN"), "new_incognito_window"),
         (format!("{m}+KeyW"), "close_tab"),
         (format!("{m}+Shift+KeyT"), "reopen_tab"),
         (format!("{m}+Shift+KeyK"), "duplicate_tab"),
